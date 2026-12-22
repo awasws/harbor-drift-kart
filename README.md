@@ -1,5 +1,11 @@
 # Harbor Drift
 
+[![make.fun](https://make.fun/badge/best-kart-racer-game-20261222-1600.svg)](https://make.fun/c/best-kart-racer-game-20261222-1600)
+[![rank](https://make.fun/badge/best-kart-racer-game-20261222-1600/awasws/harbor-drift-kart/rank.svg)](https://make.fun/c/best-kart-racer-game-20261222-1600)
+[![reward](https://make.fun/badge/best-kart-racer-game-20261222-1600/awasws/harbor-drift-kart/reward.svg)](https://make.fun/c/best-kart-racer-game-20261222-1600)
+
+Entered in [Make the best kart racer game](https://make.fun/c/best-kart-racer-game-20261222-1600) on [make.fun](https://make.fun).
+
 An original top-down kart racer set on a container-quay harbor circuit.
 Eight karts, three laps, drift-charge boosts, pickups and a plank-bridge
 shortcut over the water. Built as static files with zero dependencies and
@@ -41,14 +47,16 @@ no network requests — open `game/index.html` in a desktop browser and race.
   through the same render code; `tools/screenshot.mjs` + `tools/render.py`
   export them where no headless browser is available)
 - `main.ts` — Node 22 entrypoint: copies `game/` + `screenshots/` to
-  `out/` and writes a deterministic `dossier.json`
+  `/output` (`MAKEFUN_OUTPUT_DIR` locally) and writes `dossier.json`
+  via the vendored make.fun library
+- `vendor/makefun-game.ts` — make.fun kit library, copied unchanged
 - `tools/selftest.mjs` — headless full-race simulation (8 karts, 3 laps)
 
 ## Run the checks
 
 ```sh
 node tools/selftest.mjs   # simulates a full race, asserts everyone finishes
-node main.ts              # writes out/ + dossier.json (deterministic)
+mkdir -p out && MAKEFUN_OUTPUT_DIR=out node main.ts  # writes dossier.json
 ```
 
 ## License
