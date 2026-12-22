@@ -1,4 +1,6 @@
-// Harbor Drift entrypoint (Node 22, standard library only): copies game/ and
+// Harbor Drift — original top-down harbor kart racer (8 karts, 3 laps,
+// drift boosts, turbo/oil/shield pickups, plank-bridge shortcut).
+// Entrypoint (Node 22, standard library only): copies game/ and
 // screenshots/ beside this file to /output (MAKEFUN_OUTPUT_DIR locally) and
 // writes dossier.json with the vendored make.fun library (vendor/makefun-game.ts,
 // copied unchanged from the competition kit). Deterministic: two runs write
