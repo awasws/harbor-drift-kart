@@ -33,7 +33,7 @@ HD.audio = {
   music(on) {
     if (!this.ctx || this.muted) { this.nextNote = 0; return; }
     if (!on) { this.nextNote = 0; return; }
-    const stepDur = 60 / 132 / 2;                 // 132bpm eighth notes
+    const stepDur = 60 / (this.intense ? 152 : 132) / 2;                 // 132bpm eighth notes
     if (!this.nextNote || this.nextNote < this.ctx.currentTime) {
       this.nextNote = this.ctx.currentTime + 0.05; this.step = 0;
     }
@@ -54,7 +54,24 @@ HD.audio = {
       this.nextNote += stepDur; this.step++;
     }
   },
-  finish() { [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => this.tone(f, 0.35, 'triangle', 0.09), i * 140)); },
+  noise(dur, vol, freq) {
+    if (!this.ctx || this.muted) return;
+    const len = Math.floor(this.ctx.sampleRate * dur), buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = (Math.random()*2-1) * (1 - i/len);
+    const src = this.ctx.createBufferSource(); src.buffer = buf;
+    const filt = this.ctx.createBiquadFilter(); filt.type='lowpass'; filt.frequency.value = freq || 900;
+    const g = this.ctx.createGain(); g.gain.value = vol || 0.16;
+    src.connect(filt).connect(g).connect(this.ctx.destination); src.start();
+  },
+  thunder() { this.noise(0.85, 0.24, 520); this.tone(72, 0.8, 'sine', 0.14, 38); },
+  explosion() { this.noise(0.65, 0.26, 720); this.tone(58, 0.65, 'sine', 0.18, 30); },
+  giant() { [98,147,196,294].forEach((f,i)=>setTimeout(()=>this.tone(f,0.32,'sawtooth',0.08),i*95)); },
+  golden() { [1046,1318,1568,2093,2637].forEach((f,i)=>setTimeout(()=>this.tone(f,0.22,'triangle',0.07),i*75)); },
+  alarm() { [880,660,880,660].forEach((f,i)=>setTimeout(()=>this.tone(f,0.16,'square',0.07),i*150)); },
+  crowd() { this.noise(1.4, 0.05, 1800); },
+  finish() { this.crowd(); [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => this.tone(f, 0.35, 'triangle', 0.09), i * 140)); },
+  engineOff() { if (this.engGain) this.engGain.gain.value = 0; this.intense = false; },
   // little two-stroke engine hum whose pitch follows the player's speed
   engine(speedFrac, boosting) {
     if (!this.ctx || this.muted) { if (this.engGain) this.engGain.gain.value = 0; return; }
