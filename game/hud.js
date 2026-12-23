@@ -50,6 +50,21 @@ HD.drawHUD = function (ctx, race, W, H) {
     ctx.fillText('+' + gapM + 'm to P' + (place - 1), 32, 140);
   } else ctx.fillText('LEADING!', 32, 140);
 
+  // coins banked + active power timers, under the position panel
+  panel(ctx, 18, 168, 326, 44);
+  ctx.textAlign = 'left'; ctx.font = 'bold 24px Arial';
+  ctx.fillStyle = '#ffd94d';
+  ctx.beginPath(); ctx.arc(44, 190, 13, 0, 7); ctx.fill();
+  ctx.strokeStyle = '#b8860b'; ctx.lineWidth = 3; ctx.stroke();
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText('× ' + (player.coins || 0) + ' / 10', 66, 199);
+  ctx.font = 'bold 19px Arial'; ctx.fillStyle = '#bfe6f2';
+  const timers = [];
+  if (player.star > 0) timers.push('★ ' + player.star.toFixed(0) + 's');
+  if (player.magnet > 0) timers.push('MAGNET ' + player.magnet.toFixed(0) + 's');
+  if (player.shield > 0) timers.push('SHIELD ' + player.shield.toFixed(0) + 's');
+  ctx.fillText(timers.join('   '), 176, 198);
+
   // item slot, top-right
   panel(ctx, W - 178, 16, 160, 108);
   ctx.textAlign = 'center'; ctx.fillStyle = '#bfe6f2'; ctx.font = 'bold 19px Arial';
@@ -61,22 +76,22 @@ HD.drawHUD = function (ctx, race, W, H) {
     ctx.lineWidth = 3; ctx.strokeRect(W - 128, 54, 60, 52);
     ctx.fillStyle = '#ffffff'; ctx.font = 'bold 36px Arial'; ctx.fillText(it.icon, W - 98, 94);
     ctx.font = 'bold 16px Arial'; ctx.fillStyle = '#f7d154';
-    ctx.fillText(it.label, W - 98, 120);
+    ctx.fillText(it.label + ((player.itemCount || 1) > 1 ? ' ×' + player.itemCount : ''), W - 98, 120);
   } else {
     ctx.strokeStyle = 'rgba(255,255,255,0.4)'; ctx.lineWidth = 2; ctx.strokeRect(W - 128, 54, 60, 52);
     ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.font = 'bold 30px Arial'; ctx.fillText('?', W - 98, 92);
   }
 
   // live standings, right side
-  panel(ctx, W - 178, 138, 160, 8 * 27 + 34);
+  panel(ctx, W - 208, 138, 190, 8 * 27 + 34);
   ctx.textAlign = 'left'; ctx.fillStyle = '#f7d154'; ctx.font = 'bold 18px Arial';
-  ctx.fillText('STANDINGS', W - 162, 164);
+  ctx.fillText('STANDINGS', W - 192, 164);
   race.standings.forEach((k, i) => {
     const y = 192 + i * 27;
-    ctx.fillStyle = k.color; ctx.fillRect(W - 162, y - 15, 16, 16);
+    ctx.fillStyle = k.color; ctx.fillRect(W - 192, y - 15, 16, 16);
     ctx.fillStyle = k.isPlayer ? '#f7d154' : '#ffffff';
     ctx.font = 'bold 19px Arial';
-    ctx.fillText((i + 1) + '  ' + k.name + (k.finished ? '  ✓' : ''), W - 138, y);
+    ctx.fillText((i + 1) + '  ' + k.name + (race.points ? '  ' + (race.points[k.id] || 0) + 'pt' : '') + (k.finished ? '  ✓' : ''), W - 168, y);
   });
 
   // minimap, bottom-left: whole circuit with every kart as a dot
@@ -94,7 +109,7 @@ HD.drawHUD = function (ctx, race, W, H) {
     if (k.isPlayer) { ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2; ctx.stroke(); }
   }
   ctx.fillStyle = '#bfe6f2'; ctx.font = 'bold 15px Arial'; ctx.textAlign = 'left';
-  ctx.fillText('HARBOR CIRCUIT', mx + 12, my + mh - 8);
+  ctx.fillText(HD.TRACKS[HD.trackIndex].name, mx + 12, my + mh - 8);
 
   // speed + drift charge, bottom-right
   panel(ctx, W - 252, H - 124, 234, 108);
@@ -114,15 +129,15 @@ HD.drawHUD = function (ctx, race, W, H) {
 
   // centre banner (item pickup, oil hit, final lap...)
   if (race.bannerT > 0) {
-    ctx.textAlign = 'center'; ctx.font = 'bold 40px Arial';
+    ctx.textAlign = 'center'; ctx.font = 'bold 34px Arial';
     ctx.fillStyle = 'rgba(10,22,34,0.75)';
     const w = ctx.measureText(race.banner).width + 48;
-    ctx.fillRect(W / 2 - w / 2, 26, w, 62);
-    ctx.fillStyle = '#f7d154'; ctx.fillText(race.banner, W / 2, 70);
+    ctx.fillRect(W / 2 - w / 2, 84, w, 56);
+    ctx.fillStyle = '#f7d154'; ctx.fillText(race.banner, W / 2, 123);
   }
   // controls reminder, bottom centre
   ctx.fillStyle = 'rgba(10,22,34,0.78)'; ctx.fillRect(W / 2 - 400, H - 40, 800, 30);
   ctx.textAlign = 'center'; ctx.font = 'bold 16px Arial';
   ctx.fillStyle = 'rgba(255,255,255,0.92)';
-  ctx.fillText('HARBOR DRIFT · WASD drive · SPACE drift = boost · SHIFT/CLICK item · cyan pads = boost · R restart', W / 2, H - 19);
+  ctx.fillText('WASD drive · SPACE drift = boost · SHIFT item · coins = speed · P pause · M mute · R restart', W / 2, H - 19);
 };

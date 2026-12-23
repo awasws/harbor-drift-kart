@@ -2,19 +2,43 @@
 'use strict';
 const HD = window.HD = window.HD || {};
 
-// Closed-loop centreline control points (world units). A flowing harbor loop:
-// start straight along the south quay, a sweeping east bend, a north hairpin
-// around the lighthouse point, then a west dock section back to the start.
-HD.CONTROL = [
-  [420, 1180], [900, 1240], [1420, 1220], [1880, 1120], [2120, 880],
-  [2050, 600], [1720, 470], [1420, 560], [1180, 430], [980, 240],
-  [680, 210], [430, 380], [300, 680], [320, 960]
+// Three harbour circuits, each a closed Catmull-Rom loop with its own
+// character, palette and plank-bridge shortcut (control points 8 -> 9).
+//  1 Sunset Quay      — flowing bends, lighthouse hairpin, grandstand
+//  2 Neon Night Docks — tighter technical loop under dock lights
+//  3 Dawn Breakwater  — long fast sweeps along the breakwater
+HD.TRACKS = [
+  { name: 'SUNSET QUAY', sub: 'Lighthouse hairpin · grandstand straight',
+    control: [
+      [420, 1180], [900, 1240], [1420, 1220], [1880, 1120], [2120, 880],
+      [2050, 600], [1720, 470], [1420, 560], [1180, 430], [980, 240],
+      [680, 210], [430, 380], [300, 680], [320, 960]
+    ],
+    palette: { water: '#0e4a66', water2: '#17708f', glitter: '#f7c65c',
+      quay: '#c7a878', quay2: '#dec096', asphalt: '#333d4a', worn: '#3d4856', night: false } },
+  { name: 'NEON NIGHT DOCKS', sub: 'Technical · floodlit container maze',
+    control: [
+      [420, 1180], [820, 1280], [1280, 1150], [1650, 1280], [2050, 1050],
+      [1900, 720], [2150, 430], [1750, 300], [1400, 520], [1120, 330],
+      [820, 470], [560, 260], [330, 560], [520, 900]
+    ],
+    palette: { water: '#07182e', water2: '#0d2c4a', glitter: '#57c7ff',
+      quay: '#3a4356', quay2: '#46536a', asphalt: '#232a38', worn: '#2c3547', night: true } },
+  { name: 'DAWN BREAKWATER', sub: 'Fast sweeps · long boost straights',
+    control: [
+      [380, 1050], [760, 1240], [1300, 1300], [1850, 1180], [2220, 900],
+      [2100, 520], [1680, 380], [1450, 560], [1150, 430], [900, 250],
+      [560, 300], [300, 620], [340, 900], [350, 1020]
+    ],
+    palette: { water: '#155e75', water2: '#1d7f9e', glitter: '#ffd9a0',
+      quay: '#b8a888', quay2: '#cfc09c', asphalt: '#37404e', worn: '#424e5e', night: false } }
 ];
 // World is scaled up so a 3-lap race runs about 90 seconds at full pace.
 const SCALE = 1.7;
-HD.CONTROL = HD.CONTROL.map(([x, y]) => [x * SCALE, y * SCALE]);
 HD.TRACK_WIDTH = 238;
 HD.WORLD = { w: 2450 * SCALE, h: 1500 * SCALE };
+HD.trackIndex = 0;
+HD.PALETTE = HD.TRACKS[0].palette;
 
 // Catmull-Rom sampling of the closed loop -> dense centreline with tangents.
 HD.buildCentreline = function () {
@@ -44,14 +68,25 @@ HD.buildCentreline = function () {
   HD.TRACK_LENGTH = acc;
   return out;
 };
-HD.CENTRE = HD.buildCentreline();
-// Start/finish sits on the south-quay straight, not in a bend.
-HD.START_IDX = Math.floor(HD.CENTRE.length * 0.075);
-HD.START = HD.CENTRE[HD.START_IDX];
-
-// Dock shortcut: a narrow plank bridge cutting the north hairpin.
-// Riding it is legal tarmac (no slowdown) but narrow, with crates to dodge.
-HD.SHORTCUT = { x1: HD.CONTROL[8][0], y1: HD.CONTROL[8][1], x2: HD.CONTROL[9][0], y2: HD.CONTROL[9][1], halfWidth: 52 };
+// Switch circuit: rebuild centreline, start line, shortcut and boost pads.
+HD.setTrack = function (index) {
+  HD.trackIndex = ((index % HD.TRACKS.length) + HD.TRACKS.length) % HD.TRACKS.length;
+  const def = HD.TRACKS[HD.trackIndex];
+  HD.PALETTE = def.palette;
+  HD.CONTROL = def.control.map(([x, y]) => [x * SCALE, y * SCALE]);
+  HD.CENTRE = HD.buildCentreline();
+  // Start/finish sits on the south-quay straight, not in a bend.
+  HD.START_IDX = Math.floor(HD.CENTRE.length * 0.075);
+  HD.START = HD.CENTRE[HD.START_IDX];
+  // Dock shortcut: a narrow plank bridge cutting the north hairpin.
+  // Riding it is legal tarmac (no slowdown) but narrow, with crates to dodge.
+  HD.SHORTCUT = { x1: HD.CONTROL[8][0], y1: HD.CONTROL[8][1], x2: HD.CONTROL[9][0], y2: HD.CONTROL[9][1], halfWidth: 52 };
+  HD.BOOST_PADS = [0.115, 0.228, 0.42, 0.63, 0.905].map(frac => {
+    const i = Math.floor(frac * HD.CENTRE.length), p = HD.CENTRE[i];
+    return { x: p.x, y: p.y, angle: p.angle, idx: i };
+  });
+  return def;
+};
 HD.onShortcut = function (x, y) {
   const s = HD.SHORTCUT, dx = s.x2 - s.x1, dy = s.y2 - s.y1;
   const t = Math.max(0, Math.min(1, ((x - s.x1) * dx + (y - s.y1) * dy) / (dx * dx + dy * dy)));
@@ -91,10 +126,23 @@ HD.itemRows = function () {
 
 // Boost pads: glowing chevron strips on the racing line. Rolling over one
 // fires a short boost — the fast line through a corner is now a decision.
-HD.BOOST_PADS = [0.115, 0.228, 0.42, 0.63, 0.905].map(frac => {
-  const i = Math.floor(frac * HD.CENTRE.length), p = HD.CENTRE[i];
-  return { x: p.x, y: p.y, angle: p.angle, idx: i };
-});
+// (Positions are built per-circuit in HD.setTrack.)
+HD.BOOST_PADS = [];
+
+// Harbour coins: arcs of gold tokens on and off the racing line. Each coin
+// a kart holds adds a little top speed (max 10), so the greedy line pays.
+HD.coinRows = function () {
+  const coins = [];
+  for (const [frac, lane] of [[0.06, 0], [0.16, -56], [0.26, 52], [0.36, 0],
+      [0.47, -58], [0.57, 54], [0.68, 0], [0.78, -52], [0.88, 56], [0.96, 0]]) {
+    for (let j = 0; j < 5; j++) {
+      const i = Math.floor(((frac + j * 0.0045) % 1) * HD.CENTRE.length), p = HD.CENTRE[i];
+      coins.push({ x: p.x + p.nx * lane, y: p.y + p.ny * lane, taken: 0, spin: j * 0.7 + frac * 9 });
+    }
+  }
+  return coins;
+};
+HD.setTrack(0);
 HD.onBoostPad = function (x, y) {
   for (const pad of HD.BOOST_PADS) {
     const dx = x - pad.x, dy = y - pad.y;
@@ -116,8 +164,8 @@ HD.poly = poly;
 HD.drawWorld = function (ctx, cam, view, time) {
   time = time || 0;
   // harbour water with soft wave flecks (deterministic pattern, no RNG state)
-  ctx.fillStyle = '#0e4a66'; ctx.fillRect(cam.x - view.w, cam.y - view.h, view.w * 2, view.h * 2);
-  ctx.fillStyle = '#17708f';
+  const PAL = HD.PALETTE; ctx.fillStyle = PAL.water; ctx.fillRect(cam.x - view.w, cam.y - view.h, view.w * 2, view.h * 2);
+  ctx.fillStyle = PAL.water2;
   for (let gx = Math.floor((cam.x - view.w) / 130); gx < (cam.x + view.w) / 130; gx++) {
     for (let gy = Math.floor((cam.y - view.h) / 130); gy < (cam.y + view.h) / 130; gy++) {
       const h = Math.sin(gx * 127.1 + gy * 311.7) * 43758.5453;
@@ -131,15 +179,15 @@ HD.drawWorld = function (ctx, cam, view, time) {
       const h = Math.sin(gx * 311.7 + gy * 127.1) * 24634.63;
       const fx = gx * 210 + (h - Math.floor(h)) * 150, fy = gy * 210 + ((h * 3) % 1) * 150;
       const tw = 0.35 + 0.65 * Math.abs(Math.sin(time * 1.7 + h));
-      ctx.globalAlpha = 0.5 * tw; ctx.fillStyle = '#f7c65c';
+      ctx.globalAlpha = 0.5 * tw; ctx.fillStyle = PAL.glitter;
       ctx.fillRect(fx, fy, 30 * tw + 8, 4);
     }
   }
   ctx.globalAlpha = 1;
   // quay island the circuit sits on
   const S = v => v * SCALE;
-  poly(ctx, [[140, 1080], [260, 420], [560, 90], [1120, 60], [1780, 300], [2280, 620], [2260, 1180], [1700, 1400], [620, 1400], [220, 1300]].map(([x,y])=>[S(x),S(y)]), '#c7a878');
-  poly(ctx, [[190, 1060], [310, 460], [590, 140], [1100, 110], [1720, 340], [2210, 640], [2190, 1130], [1660, 1340], [640, 1340], [270, 1250]].map(([x,y])=>[S(x),S(y)]), '#dec096');
+  poly(ctx, [[140, 1080], [260, 420], [560, 90], [1120, 60], [1780, 300], [2280, 620], [2260, 1180], [1700, 1400], [620, 1400], [220, 1300]].map(([x,y])=>[S(x),S(y)]), PAL.quay);
+  poly(ctx, [[190, 1060], [310, 460], [590, 140], [1100, 110], [1720, 340], [2210, 640], [2190, 1130], [1660, 1340], [640, 1340], [270, 1250]].map(([x,y])=>[S(x),S(y)]), PAL.quay2);
 
   // quay paving: large soft slabs so the infield is not a flat wash
   for (let gx = 0; gx < 12; gx++) for (let gy = 0; gy < 8; gy++) {
@@ -168,13 +216,30 @@ HD.drawWorld = function (ctx, cam, view, time) {
       ], fill);
     }
   }
-  ribbon(hw, '#333d4a');                 // asphalt
-  ribbon(hw - 34, '#3d4856');            // worn racing surface
+  ribbon(hw, PAL.asphalt);                 // asphalt
+  ribbon(hw - 34, PAL.worn);            // worn racing surface
   // centre dashes
   ctx.fillStyle = '#f7d154';
   for (let i = 0; i < n; i += 14) {
     const p = c[i];
     ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.angle); ctx.fillRect(-16, -3, 32, 6); ctx.restore();
+  }
+  if (PAL.night) {
+    // floodlit dock lamps + neon edge glow for the night circuit
+    for (let i = 0; i < n; i += 26) {
+      const p = c[i], side = (i / 26) % 2 ? 1 : -1;
+      const lx = p.x + p.nx * (hw + 42) * side, ly = p.y + p.ny * (hw + 42) * side;
+      const glow = 0.20 + 0.10 * Math.sin(time * 2.4 + i);
+      ctx.globalAlpha = glow; ctx.fillStyle = '#57c7ff';
+      ctx.beginPath(); ctx.arc(lx, ly, 74, 0, 7); ctx.fill();
+      ctx.globalAlpha = 1; ctx.fillStyle = '#dff4ff';
+      ctx.beginPath(); ctx.arc(lx, ly, 9, 0, 7); ctx.fill();
+      ctx.fillStyle = '#101826'; ctx.fillRect(lx - 3, ly, 6, 26);
+    }
+    ctx.globalAlpha = 0.5; ctx.strokeStyle = '#ff4fd8'; ctx.lineWidth = 3;
+    ctx.beginPath();
+    for (let i = 0; i <= n; i++) { const p = c[i % n]; const x = p.x + p.nx * (hw + 20), y = p.y + p.ny * (hw + 20); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }
+    ctx.stroke(); ctx.globalAlpha = 1;
   }
   // painted direction arrows on corner entries
   for (const frac of [0.16, 0.27, 0.40, 0.60, 0.78, 0.95]) {
