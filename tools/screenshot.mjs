@@ -23,10 +23,30 @@ function makeCtx(commands) {
     scale(x, y) { m = [m[0] * x, m[1] * x, m[2] * y, m[3] * y, m[4], m[5]]; },
     setTransform(a, b, c, d, e, f) { m = [a, b, c, d, e, f]; },
     beginPath() { this._path = []; },
-    moveTo(x, y) { this._path.push(['M', pt(x, y)]); },
-    lineTo(x, y) { this._path.push(['L', pt(x, y)]); },
+    moveTo(x, y) { this._path.push(['M', pt(x, y)]); this._local = [x, y]; },
+    lineTo(x, y) { this._path.push(['L', pt(x, y)]); this._local = [x, y]; },
     closePath() { this._path.push(['Z']); },
-    arc(x, y, r, a0, a1) { this.ellipse(x, y, r, r, 0, a0, a1); },
+    arc(x, y, r, a0, a1) {
+      // append arc points to the current path (rounded panels, gauges)
+      const steps = 28;
+      for (let i = 0; i <= steps; i++) {
+        const a = a0 + (a1 - a0) * i / steps;
+        this._path.push([i === 0 && this._path.length === 0 ? 'M' : 'L',
+          pt(x + Math.cos(a) * r, y + Math.sin(a) * r)]);
+      }
+    },
+    quadraticCurveTo(cx, cy, x, y) {
+      const last = this._path.length ? this._path[this._path.length - 1][1] : pt(cx, cy);
+      // invert current transform roughly by sampling in local space from stored start
+      const start = this._local || [cx, cy];
+      for (let i = 1; i <= 14; i++) {
+        const t = i / 14, u = 1 - t;
+        const px = u * u * start[0] + 2 * u * t * cx + t * t * x;
+        const py = u * u * start[1] + 2 * u * t * cy + t * t * y;
+        this._path.push(['L', pt(px, py)]);
+      }
+      this._local = [x, y];
+    },
     ellipse(x, y, rx, ry, rot, a0, a1) {
       const steps = 40;
       for (let i = 0; i <= steps; i++) {
