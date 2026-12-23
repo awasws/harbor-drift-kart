@@ -7,8 +7,9 @@
 Entered in [Make the best kart racer game](https://make.fun/c/best-kart-racer-game-20261222-1600) on [make.fun](https://make.fun).
 
 An original top-down kart racer set on a container-quay harbor circuit.
-Eight karts, three laps, drift-charge boosts, pickups and a plank-bridge
-shortcut over the water. Built as static files with zero dependencies and
+Eight karts, three laps, drift-charge boosts, pickups, glowing boost pads
+and a plank-bridge shortcut over the water — raced at sunset past a
+lighthouse, a grandstand crowd, palms, buoys and wheeling gulls. Built as static files with zero dependencies and
 no network requests — open `game/index.html` in a desktop browser and race.
 
 ## How to play
@@ -18,6 +19,8 @@ no network requests — open `game/index.html` in a desktop browser and race.
   (blue sparks, then orange for a longer boost)
 - **Item:** SHIFT or mouse click
 - **Restart:** R
+- **Touch:** on phones/tablets, on-screen steer/gas/brake/drift/item
+  buttons appear automatically
 
 ## The race
 
@@ -28,10 +31,15 @@ no network requests — open `game/index.html` in a desktop browser and race.
   items, so first place is never safe.
 - The north hairpin can be cut across a narrow plank bridge: legal,
   faster, and easy to get wrong.
-- HUD shows position, lap, race time, held item, live standings, a
-  minimap of the whole circuit, speed and drift charge. First across
-  the chequered line after 3 laps wins; the results board ranks all 8.
-- Sound effects are synthesized with WebAudio — no audio files.
+- **Cyan boost pads** on the racing line fire a short surge; drifting
+  lays tyre smoke and fading skid marks, boosting streaks speed lines
+  past a camera that pulls back with velocity and shakes on contact.
+- HUD shows position with the gap to the kart ahead, lap progress bar,
+  last/best lap times, held item, live standings, a minimap, speed and
+  drift charge, plus a wrong-way warning. Start lights count you in;
+  confetti rains on the results board.
+- Sound is synthesized with WebAudio — effects plus an engine hum whose
+  pitch follows your speed. No audio files.
 
 ## Layout
 
