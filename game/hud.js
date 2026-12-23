@@ -7,8 +7,20 @@ HD.fmtTime = function (t) {
   return m + ':' + (s < 10 ? '0' : '') + s.toFixed(1);
 };
 function panel(ctx, x, y, w, h) {
-  ctx.fillStyle = 'rgba(10,22,34,0.78)'; ctx.fillRect(x, y, w, h);
-  ctx.strokeStyle = 'rgba(247,209,84,0.85)'; ctx.lineWidth = 3; ctx.strokeRect(x, y, w, h);
+  // rounded glass panel with a soft drop shadow
+  const r = 14;
+  const path = () => {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y); ctx.arc(x + w - r, y + r, r, -Math.PI / 2, 0);
+    ctx.lineTo(x + w, y + h - r); ctx.arc(x + w - r, y + h - r, r, 0, Math.PI / 2);
+    ctx.lineTo(x + r, y + h); ctx.arc(x + r, y + h - r, r, Math.PI / 2, Math.PI);
+    ctx.lineTo(x, y + r); ctx.arc(x + r, y + r, r, Math.PI, Math.PI * 1.5);
+    ctx.closePath();
+  };
+  ctx.save(); ctx.translate(0, 5); path();
+  ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fill(); ctx.restore();
+  path(); ctx.fillStyle = 'rgba(10,24,38,0.82)'; ctx.fill();
+  path(); ctx.strokeStyle = 'rgba(247,209,84,0.9)'; ctx.lineWidth = 2.5; ctx.stroke();
 }
 HD.panel = panel;
 
@@ -18,13 +30,25 @@ HD.drawHUD = function (ctx, race, W, H) {
   const suffix = ['st', 'nd', 'rd'][place - 1] || 'th';
 
   // position + lap, top-left, big enough to read in a screenshot
-  panel(ctx, 18, 16, 308, 108);
+  panel(ctx, 18, 16, 326, 142);
   ctx.textAlign = 'left'; ctx.fillStyle = '#f7d154';
   ctx.font = 'bold 56px Arial'; ctx.fillText(place + suffix, 32, 80);
   ctx.fillStyle = '#ffffff'; ctx.font = 'bold 30px Arial';
   ctx.fillText('LAP ' + player.lap + '/' + race.laps, 178, 58);
   ctx.font = 'bold 22px Arial'; ctx.fillStyle = '#bfe6f2';
   ctx.fillText(HD.fmtTime(race.time), 180, 94);
+  // lap progress bar + gap to the kart ahead
+  const lapFrac = Math.max(0, Math.min(1,
+    (player.progress - (player.lap - 1) * HD.TRACK_LENGTH) / HD.TRACK_LENGTH));
+  ctx.fillStyle = 'rgba(255,255,255,0.22)'; ctx.fillRect(32, 106, 292, 10);
+  ctx.fillStyle = '#57c7ff'; ctx.fillRect(32, 106, 292 * lapFrac, 10);
+  ctx.fillStyle = '#f7d154'; ctx.fillRect(32 + 292 * lapFrac - 3, 102, 6, 18);
+  ctx.font = 'bold 19px Arial'; ctx.fillStyle = '#bfe6f2';
+  if (place > 1) {
+    const ahead = race.standings[place - 2];
+    const gapM = Math.max(0, Math.round((ahead.progress - player.progress) / 9));
+    ctx.fillText('+' + gapM + 'm to P' + (place - 1), 32, 140);
+  } else ctx.fillText('LEADING!', 32, 140);
 
   // item slot, top-right
   panel(ctx, W - 178, 16, 160, 108);
@@ -33,6 +57,8 @@ HD.drawHUD = function (ctx, race, W, H) {
   if (player.item) {
     const it = HD.ITEMS[player.item];
     ctx.fillStyle = it.color; ctx.fillRect(W - 128, 54, 60, 52);
+    ctx.strokeStyle = 'rgba(247,209,84,' + (0.6 + Math.sin(race.time * 6) * 0.4) + ')';
+    ctx.lineWidth = 3; ctx.strokeRect(W - 128, 54, 60, 52);
     ctx.fillStyle = '#ffffff'; ctx.font = 'bold 36px Arial'; ctx.fillText(it.icon, W - 98, 94);
     ctx.font = 'bold 16px Arial'; ctx.fillStyle = '#f7d154';
     ctx.fillText(it.label, W - 98, 120);
@@ -98,5 +124,5 @@ HD.drawHUD = function (ctx, race, W, H) {
   ctx.fillStyle = 'rgba(10,22,34,0.78)'; ctx.fillRect(W / 2 - 400, H - 40, 800, 30);
   ctx.textAlign = 'center'; ctx.font = 'bold 16px Arial';
   ctx.fillStyle = 'rgba(255,255,255,0.92)';
-  ctx.fillText('HARBOR DRIFT · WASD drive · SPACE drift (release = boost) · SHIFT/CLICK item · R restart', W / 2, H - 19);
+  ctx.fillText('HARBOR DRIFT · WASD drive · SPACE drift = boost · SHIFT/CLICK item · cyan pads = boost · R restart', W / 2, H - 19);
 };

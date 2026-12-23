@@ -8,11 +8,46 @@
   html, body { margin: 0; padding: 0; background: #0d2c3d; height: 100%; }
   body { display: flex; align-items: center; justify-content: center; }
   canvas { width: min(100vw, calc(100vh * 16 / 9)); height: auto; display: block;
-           box-shadow: 0 12px 48px rgba(0,0,0,0.55); }
+           box-shadow: 0 12px 48px rgba(0,0,0,0.55); touch-action: none; }
+  /* touch controls: only shown on coarse pointers (phones/tablets) */
+  #touch { display: none; }
+  @media (pointer: coarse) {
+    #touch { display: block; position: fixed; inset: 0; pointer-events: none; }
+    #touch button { pointer-events: auto; position: absolute; width: 74px; height: 74px;
+      border-radius: 50%; border: 2px solid rgba(247,209,84,0.8);
+      background: rgba(10,24,38,0.55); color: #fff; font: bold 26px Arial;
+      -webkit-user-select: none; user-select: none; touch-action: none; }
+    #touch button:active { background: rgba(247,209,84,0.55); }
+    #t-left { left: 18px; bottom: 96px; } #t-right { left: 108px; bottom: 96px; }
+    #t-gas { right: 18px; bottom: 150px; } #t-brake { right: 108px; bottom: 84px; }
+    #t-drift { right: 18px; bottom: 60px; font-size: 15px; }
+    #t-item { right: 108px; bottom: 170px; font-size: 15px; }
+  }
 </style>
 </head>
 <body>
 <canvas id="game" width="1280" height="720"></canvas>
+<div id="touch">
+  <button id="t-left">◀</button><button id="t-right">▶</button>
+  <button id="t-gas">▲</button><button id="t-brake">▼</button>
+  <button id="t-drift">DRIFT</button><button id="t-item">ITEM</button>
+</div>
+<script>
+  // Map touch buttons onto the same key state the keyboard uses.
+  window.__touchKeys = {};
+  [['t-left','ArrowLeft'],['t-right','ArrowRight'],['t-gas','ArrowUp'],
+   ['t-brake','ArrowDown'],['t-drift','Space']].forEach(([id, code]) => {
+    const el = document.getElementById(id);
+    const on = e => { e.preventDefault(); window.__touchKeys[code] = true; };
+    const off = e => { e.preventDefault(); window.__touchKeys[code] = false; };
+    el.addEventListener('touchstart', on, { passive: false });
+    el.addEventListener('touchend', off); el.addEventListener('touchcancel', off);
+    el.addEventListener('mousedown', on); el.addEventListener('mouseup', off);
+  });
+  document.getElementById('t-item').addEventListener('touchstart', e => {
+    e.preventDefault(); window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ShiftLeft' }));
+  }, { passive: false });
+</script>
 <script src="track.js"></script>
 <script src="kart.js"></script>
 <script src="ai.js"></script>

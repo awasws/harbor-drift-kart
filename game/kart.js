@@ -77,6 +77,20 @@ HD.stepKart = function (k, input, dt, race) {
   k.y = Math.max(30, Math.min(HD.WORLD.h - 30, k.y));
 
   if (k.boost > 0 && Math.random() < 0.9) race.particles.push(HD.flame(k));
+  // boost pads fire a short surge (with a per-kart re-arm delay)
+  k.padCd = Math.max(0, (k.padCd || 0) - dt);
+  if (k.padCd === 0 && Math.abs(k.speed) > 60 && HD.onBoostPad(k.x, k.y)) {
+    k.boost = Math.max(k.boost, 0.95); k.padCd = 2.2;
+    if (k.isPlayer) { race.banner = 'BOOST PAD!'; race.bannerT = 0.9; HD.audio && HD.audio.boost(); }
+    for (let i = 0; i < 10; i++) race.particles.push(HD.flame(k));
+  }
+  // tyre smoke + skid marks while drifting
+  if (k.drifting && Math.random() < 0.75) race.particles.push(HD.smoke(k));
+  if (k.drifting && race.skids) {
+    race.skids.push({ x: k.x - Math.cos(k.angle) * 22, y: k.y - Math.sin(k.angle) * 22,
+      a: k.angle, life: 5 });
+    if (race.skids.length > 900) race.skids.splice(0, race.skids.length - 900);
+  }
   if (offRoad && Math.abs(k.speed) > 90 && Math.random() < 0.5) race.particles.push(HD.spray(k));
 
   // race progress from centreline arc length, unwrapped across laps
@@ -100,6 +114,13 @@ HD.spark = k => ({ x: k.x - Math.cos(k.angle) * 20, y: k.y - Math.sin(k.angle) *
 HD.flame = k => ({ x: k.x - Math.cos(k.angle) * 26, y: k.y - Math.sin(k.angle) * 26,
   vx: -Math.cos(k.angle) * 160, vy: -Math.sin(k.angle) * 160,
   life: 0.26, max: 0.26, r: 8, color: '#ff7a2e' });
+HD.smoke = k => ({ x: k.x - Math.cos(k.angle) * 24 + (Math.random() - 0.5) * 18,
+  y: k.y - Math.sin(k.angle) * 24 + (Math.random() - 0.5) * 18,
+  vx: -k.vx * 0.12, vy: -k.vy * 0.12 - 14,
+  life: 0.65, max: 0.65, r: 9 + Math.random() * 7, color: '#e8e3d8', smoke: true });
+HD.confetti = (x, y) => ({ x, y, vx: (Math.random() - 0.5) * 330, vy: -160 - Math.random() * 260,
+  life: 1.9, max: 1.9, r: 5, confetti: true,
+  color: ['#d64541', '#f7d154', '#2e7fb8', '#3f9e6e', '#e07b39'][Math.floor(Math.random() * 5)] });
 HD.spray = k => ({ x: k.x, y: k.y, vx: -k.vx * 0.3, vy: -k.vy * 0.3,
   life: 0.4, max: 0.4, r: 5, color: '#bfe6f2' });
 
@@ -121,13 +142,35 @@ HD.drawKart = function (ctx, k, time) {
   ctx.fillStyle = k.color;
   HD.poly(ctx, [[34, 0], [20, -13], [-6, -16], [-24, -13], [-28, 0], [-24, 13], [-6, 16], [20, 13]], k.color);
   ctx.fillStyle = k.accent; ctx.fillRect(-30, -20, 9, 40);            // rear wing
+  ctx.fillStyle = k.color; ctx.fillRect(-32, -22, 5, 10); ctx.fillRect(-32, 12, 5, 10); // wing endplates
+  ctx.fillStyle = '#16181d'; ctx.fillRect(26, -17, 10, 34);           // front wing
+  ctx.fillStyle = k.accent; ctx.fillRect(26, -17, 10, 6); ctx.fillRect(26, 11, 10, 6);
+  ctx.fillStyle = 'rgba(255,255,255,0.85)'; ctx.fillRect(-22, -4, 52, 8); // racing stripe
+  ctx.fillStyle = '#9aa4ae';                                          // exhausts
+  ctx.beginPath(); ctx.arc(-30, -8, 4, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.arc(-30, 8, 4, 0, 7); ctx.fill();
+  if (k.boost > 0) {                                                  // layered boost flame
+    const fl = 34 + Math.sin(time * 42 + k.id) * 9;
+    HD.poly(ctx, [[-30, -11], [-30 - fl, 0], [-30, 11]], '#ff7a2e');
+    HD.poly(ctx, [[-30, -7], [-30 - fl * 0.66, 0], [-30, 7]], '#f7d154');
+    HD.poly(ctx, [[-30, -3.5], [-30 - fl * 0.36, 0], [-30, 3.5]], '#fff3c4');
+  }
   ctx.fillStyle = k.color; ctx.fillRect(-4, -21, 22, 8); ctx.fillRect(-4, 13, 22, 8); // side pods
   ctx.fillStyle = '#22262e'; ctx.beginPath(); ctx.ellipse(-8, 0, 13, 11, 0, 0, 7); ctx.fill(); // seat
   ctx.fillStyle = k.accent; ctx.beginPath(); ctx.arc(-4, 0, 10, 0, 7); ctx.fill();            // helmet
   ctx.fillStyle = '#9fd8ef'; ctx.fillRect(1, -7, 6, 14);                                       // visor
+  ctx.fillStyle = k.color;                                                                     // driver shoulders + arms
+  ctx.beginPath(); ctx.ellipse(-11, -9, 8, 5, 0.6, 0, 7); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(-11, 9, 8, 5, -0.6, 0, 7); ctx.fill();
+  ctx.strokeStyle = '#22262e'; ctx.lineWidth = 3.4;                                            // steering wheel
+  ctx.beginPath(); ctx.ellipse(4, 0, 4.5, 8, 0, 0, 7); ctx.stroke();
   ctx.fillStyle = '#ffffff'; ctx.font = 'bold 13px Arial'; ctx.textAlign = 'center';
   ctx.fillText(String(k.id + 1), 15, 5);                                                       // nose number
   ctx.restore();
+  if (k.isPlayer) {  // golden glow ring so you never lose yourself in a pack
+    ctx.strokeStyle = 'rgba(247,209,84,' + (0.55 + Math.sin(time * 5) * 0.25) + ')';
+    ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(k.x, k.y, 46, 0, 7); ctx.stroke();
+  }
   // name tag + player marker
   ctx.font = 'bold 15px Arial'; ctx.textAlign = 'center';
   ctx.fillStyle = 'rgba(10,18,26,0.72)';

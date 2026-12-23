@@ -89,6 +89,22 @@ HD.itemRows = function () {
   return rows;
 };
 
+// Boost pads: glowing chevron strips on the racing line. Rolling over one
+// fires a short boost — the fast line through a corner is now a decision.
+HD.BOOST_PADS = [0.115, 0.228, 0.42, 0.63, 0.905].map(frac => {
+  const i = Math.floor(frac * HD.CENTRE.length), p = HD.CENTRE[i];
+  return { x: p.x, y: p.y, angle: p.angle, idx: i };
+});
+HD.onBoostPad = function (x, y) {
+  for (const pad of HD.BOOST_PADS) {
+    const dx = x - pad.x, dy = y - pad.y;
+    const along = dx * Math.cos(pad.angle) + dy * Math.sin(pad.angle);
+    const across = -dx * Math.sin(pad.angle) + dy * Math.cos(pad.angle);
+    if (Math.abs(along) < 52 && Math.abs(across) < 58) return pad;
+  }
+  return null;
+};
+
 // ---- scenery drawing -------------------------------------------------------
 function poly(ctx, pts, fill) {
   ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]);
@@ -97,10 +113,11 @@ function poly(ctx, pts, fill) {
 }
 HD.poly = poly;
 
-HD.drawWorld = function (ctx, cam, view) {
+HD.drawWorld = function (ctx, cam, view, time) {
+  time = time || 0;
   // harbour water with soft wave flecks (deterministic pattern, no RNG state)
-  ctx.fillStyle = '#14607e'; ctx.fillRect(cam.x - view.w, cam.y - view.h, view.w * 2, view.h * 2);
-  ctx.fillStyle = '#1a7191';
+  ctx.fillStyle = '#0e4a66'; ctx.fillRect(cam.x - view.w, cam.y - view.h, view.w * 2, view.h * 2);
+  ctx.fillStyle = '#17708f';
   for (let gx = Math.floor((cam.x - view.w) / 130); gx < (cam.x + view.w) / 130; gx++) {
     for (let gy = Math.floor((cam.y - view.h) / 130); gy < (cam.y + view.h) / 130; gy++) {
       const h = Math.sin(gx * 127.1 + gy * 311.7) * 43758.5453;
@@ -108,17 +125,28 @@ HD.drawWorld = function (ctx, cam, view) {
       ctx.fillRect(fx, fy, 26, 4); ctx.fillRect(fx + 8, fy + 8, 15, 3);
     }
   }
+  // sunset glitter: golden flecks that twinkle as the water moves
+  for (let gx = Math.floor((cam.x - view.w) / 210); gx < (cam.x + view.w) / 210; gx++) {
+    for (let gy = Math.floor((cam.y - view.h) / 210); gy < (cam.y + view.h) / 210; gy++) {
+      const h = Math.sin(gx * 311.7 + gy * 127.1) * 24634.63;
+      const fx = gx * 210 + (h - Math.floor(h)) * 150, fy = gy * 210 + ((h * 3) % 1) * 150;
+      const tw = 0.35 + 0.65 * Math.abs(Math.sin(time * 1.7 + h));
+      ctx.globalAlpha = 0.5 * tw; ctx.fillStyle = '#f7c65c';
+      ctx.fillRect(fx, fy, 30 * tw + 8, 4);
+    }
+  }
+  ctx.globalAlpha = 1;
   // quay island the circuit sits on
   const S = v => v * SCALE;
-  poly(ctx, [[140, 1080], [260, 420], [560, 90], [1120, 60], [1780, 300], [2280, 620], [2260, 1180], [1700, 1400], [620, 1400], [220, 1300]].map(([x,y])=>[S(x),S(y)]), '#c9b18c');
-  poly(ctx, [[190, 1060], [310, 460], [590, 140], [1100, 110], [1720, 340], [2210, 640], [2190, 1130], [1660, 1340], [640, 1340], [270, 1250]].map(([x,y])=>[S(x),S(y)]), '#d8c29c');
+  poly(ctx, [[140, 1080], [260, 420], [560, 90], [1120, 60], [1780, 300], [2280, 620], [2260, 1180], [1700, 1400], [620, 1400], [220, 1300]].map(([x,y])=>[S(x),S(y)]), '#c7a878');
+  poly(ctx, [[190, 1060], [310, 460], [590, 140], [1100, 110], [1720, 340], [2210, 640], [2190, 1130], [1660, 1340], [640, 1340], [270, 1250]].map(([x,y])=>[S(x),S(y)]), '#dec096');
 
   // quay paving: large soft slabs so the infield is not a flat wash
   for (let gx = 0; gx < 12; gx++) for (let gy = 0; gy < 8; gy++) {
     ctx.fillStyle = (gx + gy) % 2 ? 'rgba(255,255,255,0.05)' : 'rgba(120,90,50,0.06)';
     ctx.fillRect(180 + gx * 340, 120 + gy * 320, 340, 320);
   }
-  HD.drawProps(ctx);
+  HD.drawProps(ctx, time);
   const c = HD.CENTRE, n = c.length, hw = HD.TRACK_WIDTH / 2;
   const ribbon = (half, fill) => {
     ctx.beginPath();
@@ -140,13 +168,34 @@ HD.drawWorld = function (ctx, cam, view) {
       ], fill);
     }
   }
-  ribbon(hw, '#3d4653');                 // asphalt
-  ribbon(hw - 34, '#454f5c');            // worn racing surface
+  ribbon(hw, '#333d4a');                 // asphalt
+  ribbon(hw - 34, '#3d4856');            // worn racing surface
   // centre dashes
   ctx.fillStyle = '#f7d154';
   for (let i = 0; i < n; i += 14) {
     const p = c[i];
     ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.angle); ctx.fillRect(-16, -3, 32, 6); ctx.restore();
+  }
+  // painted direction arrows on corner entries
+  for (const frac of [0.16, 0.27, 0.40, 0.60, 0.78, 0.95]) {
+    const p = c[Math.floor(frac * n)];
+    ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.angle);
+    ctx.globalAlpha = 0.5; ctx.fillStyle = '#ffffff';
+    poly(ctx, [[34, 0], [2, -30], [2, -12], [-30, -12], [-30, 12], [2, 12], [2, 30]], '#ffffff');
+    ctx.globalAlpha = 1; ctx.restore();
+  }
+  // boost pads: dark plate, pulsing cyan chevrons pointing down-track
+  for (const pad of HD.BOOST_PADS) {
+    ctx.save(); ctx.translate(pad.x, pad.y); ctx.rotate(pad.angle);
+    ctx.fillStyle = 'rgba(8,30,44,0.92)'; ctx.fillRect(-52, -58, 104, 116);
+    ctx.strokeStyle = '#57c7ff'; ctx.lineWidth = 4; ctx.strokeRect(-52, -58, 104, 116);
+    for (let i = 0; i < 3; i++) {
+      const pulse = 0.45 + 0.55 * Math.abs(Math.sin(time * 5 - i * 0.9));
+      ctx.globalAlpha = pulse; ctx.fillStyle = '#57c7ff';
+      const ox = -34 + i * 34;
+      poly(ctx, [[ox + 22, 0], [ox - 6, -38], [ox - 6, -16], [ox + 8, 0], [ox - 6, 16], [ox - 6, 38]], '#57c7ff');
+    }
+    ctx.globalAlpha = 1; ctx.restore();
   }
   // shortcut plank bridge over the water gap
   const s = HD.SHORTCUT, ang = Math.atan2(s.y2 - s.y1, s.x2 - s.x1);
@@ -166,11 +215,25 @@ HD.drawWorld = function (ctx, cam, view) {
     ctx.fillRect(-14 + col * 14, -hw + r * (HD.TRACK_WIDTH / 8), 14, HD.TRACK_WIDTH / 8);
   }
   ctx.restore();
-
+  // start gantry: posts, banner beam and pennant bunting over the line
+  ctx.save(); ctx.translate(p0.x, p0.y); ctx.rotate(p0.angle);
+  ctx.fillStyle = '#274b63';
+  ctx.fillRect(-10, -hw - 46, 20, 34); ctx.fillRect(-10, hw + 12, 20, 34);
+  ctx.globalAlpha = 0.82; ctx.fillStyle = '#f7d154'; ctx.fillRect(-9, -hw - 52, 18, (hw + 52) * 2); ctx.globalAlpha = 1;
+  ctx.fillStyle = '#1d2733'; ctx.font = 'bold 19px Arial'; ctx.textAlign = 'center';
+  ctx.save(); ctx.rotate(Math.PI / 2); ctx.fillText('HARBOR DRIFT', 0, 10); ctx.restore();
+  const flagCols = ['#d64541', '#f7d154', '#2e7fb8', '#3f9e6e', '#e07b39'];
+  for (let i = 0; i < 12; i++) {
+    const fy = -hw + (i + 0.5) * (HD.TRACK_WIDTH / 12);
+    const sag = Math.sin((i + 0.5) / 12 * Math.PI) * 16;
+    poly(ctx, [[26 + sag, fy - 11], [26 + sag, fy + 11], [52 + sag, fy]], flagCols[i % 5]);
+  }
+  ctx.restore();
 };
 
 // Containers, cranes, lighthouse, boats — placed clear of the racing surface.
-HD.drawProps = function (ctx) {
+HD.drawProps = function (ctx, time) {
+  time = time || 0;
   ctx.save(); ctx.scale(SCALE, SCALE);
   const box = (x, y, w, h, ang, fill, label) => {
     ctx.save(); ctx.translate(x, y); ctx.rotate(ang);
@@ -194,13 +257,66 @@ HD.drawProps = function (ctx) {
   ctx.beginPath(); ctx.moveTo(1020, 900); ctx.lineTo(1020, 660); ctx.lineTo(1480, 660); ctx.lineTo(1480, 900); ctx.stroke();
   ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(1330, 660); ctx.lineTo(1330, 740); ctx.stroke();
   box(1330, 778, 130, 56, 0, '#e0a32e', 'LIFT');
+  // grandstand with a crowd near the start straight
+  ctx.save(); ctx.translate(1180, 1370);
+  ctx.fillStyle = '#274b63'; ctx.fillRect(-260, -46, 520, 92);
+  ctx.fillStyle = '#f7d154'; ctx.fillRect(-260, -46, 520, 12);
+  const crowdCols = ['#d64541', '#f2c230', '#2e7fb8', '#3f9e6e', '#e8e3d8', '#e07b39'];
+  for (let r = 0; r < 4; r++) for (let i = 0; i < 34; i++) {
+    const h = Math.sin(i * 91.7 + r * 47.3) * 1000;
+    ctx.fillStyle = crowdCols[Math.abs(Math.floor(h)) % 6];
+    const bob = Math.sin(time * 4 + i * 0.7 + r) * 2.5;
+    ctx.beginPath(); ctx.arc(-244 + i * 14.6, -20 + r * 19 + bob, 5.2, 0, 7); ctx.fill();
+  }
+  ctx.restore();
+  // palm trees dotted around the quay
+  for (const [x, y] of [[420, 1180], [2050, 1050], [1900, 420], [700, 1080], [1150, 300], [330, 560]]) {
+    ctx.save(); ctx.translate(x, y);
+    ctx.fillStyle = 'rgba(0,0,0,0.16)'; ctx.beginPath(); ctx.ellipse(8, 10, 30, 16, 0.5, 0, 7); ctx.fill();
+    for (let i = 0; i < 7; i++) {
+      const a = i / 7 * Math.PI * 2 + 0.4;
+      ctx.strokeStyle = i % 2 ? '#2e8b57' : '#3f9e6e'; ctx.lineWidth = 7;
+      ctx.beginPath(); ctx.moveTo(0, 0);
+      ctx.quadraticCurveTo(Math.cos(a) * 26, Math.sin(a) * 26, Math.cos(a) * 46, Math.sin(a) * 46 + 8);
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#8a6f4d'; ctx.beginPath(); ctx.arc(0, 0, 8, 0, 7); ctx.fill();
+    ctx.restore();
+  }
+  // bobbing channel buoys in the harbour
+  for (const [x, y] of [[140, 420], [2380, 900], [900, 1480], [2100, 160], [120, 1250]]) {
+    const bob = Math.sin(time * 2.2 + x) * 5;
+    ctx.save(); ctx.translate(x, y + bob);
+    ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.ellipse(0, 6, 26 + Math.sin(time * 2.2 + x) * 4, 10, 0, 0, 7); ctx.stroke();
+    ctx.fillStyle = '#d64541'; ctx.beginPath(); ctx.arc(0, 0, 15, 0, 7); ctx.fill();
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(-15, -4, 30, 8);
+    ctx.fillStyle = '#f7d154'; ctx.beginPath(); ctx.arc(0, -14, 5, 0, 7); ctx.fill();
+    ctx.restore();
+  }
   // lighthouse on the north point
   ctx.save(); ctx.translate(820, 130);
   ctx.fillStyle = '#f4f1e8'; ctx.beginPath(); ctx.arc(0, 0, 44, 0, 7); ctx.fill();
   ctx.fillStyle = '#d64541'; ctx.beginPath(); ctx.arc(0, 0, 32, 0, 7); ctx.fill();
   ctx.fillStyle = '#f4f1e8'; ctx.beginPath(); ctx.arc(0, 0, 20, 0, 7); ctx.fill();
   ctx.fillStyle = '#f7d154'; ctx.beginPath(); ctx.arc(0, 0, 10, 0, 7); ctx.fill();
+  // rotating light beam sweeping the harbour
+  const beamA = time * 0.55;
+  ctx.globalAlpha = 0.16; ctx.fillStyle = '#ffe9a8';
+  poly(ctx, [[0, 0], [Math.cos(beamA - 0.10) * 560, Math.sin(beamA - 0.10) * 560],
+             [Math.cos(beamA + 0.10) * 560, Math.sin(beamA + 0.10) * 560]], '#ffe9a8');
+  ctx.globalAlpha = 1;
   ctx.restore();
+  // gulls wheeling over the water
+  ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 3;
+  for (let i = 0; i < 6; i++) {
+    const gx = 300 + ((time * 34 + i * 420) % 2000), gy = 130 + Math.sin(time * 0.9 + i * 2.1) * 46 + i * 26;
+    const flap = Math.sin(time * 7 + i * 1.8) * 7;
+    ctx.beginPath();
+    ctx.moveTo(gx - 15, gy + flap); ctx.quadraticCurveTo(gx - 5, gy - 6, gx, gy);
+    ctx.quadraticCurveTo(gx + 5, gy - 6, gx + 15, gy + flap);
+    ctx.stroke();
+  }
   // moored boats in the water
   for (const [x, y, a, col] of [[180, 760, 0.4, '#e8e3d8'], [2280, 420, -0.5, '#f7d154'], [1200, 1440, 0.1, '#e8e3d8'], [240, 180, 0.9, '#d64541']]) {
     ctx.save(); ctx.translate(x, y); ctx.rotate(a);

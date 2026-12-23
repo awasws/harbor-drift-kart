@@ -16,13 +16,15 @@ function newRace() {
   race = {
     karts, standings: karts.slice(), laps: 3, time: 0,
     state: 'countdown', countT: 3.6, lastCount: 4,
-    itemRows: HD.itemRows(), oils: [], particles: [],
+    itemRows: HD.itemRows(), oils: [], particles: [], skids: [],
+    lapStart: 0, lastLap: 0, bestLap: 0, wrongWay: false,
     banner: '', bannerT: 0, cam: { x: karts[0].x, y: karts[0].y }, shake: 0
   };
   return race;
 }
 
 function playerInput() {
+  if (window.__touchKeys) for (const c in window.__touchKeys) keys[c] = window.__touchKeys[c];
   const up = keys.ArrowUp || keys.KeyW, down = keys.ArrowDown || keys.KeyS;
   const left = keys.ArrowLeft || keys.KeyA, right = keys.ArrowRight || keys.KeyD;
   return {
@@ -46,20 +48,38 @@ function step(dt) {
     return;
   }
   if (race.state === 'finished') {
-    // rivals keep circulating behind the results board
+    // rivals keep circulating behind the results board; confetti keeps falling
     for (const k of race.karts) if (!k.isPlayer) HD.stepKart(k, HD.aiInput(k, race, dt), dt, race);
+    race.time += dt;
+    for (const p of race.particles) {
+      p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt;
+      if (p.confetti) { p.vy += 420 * dt; p.vx *= (1 - 1.6 * dt); }
+    }
+    race.particles = race.particles.filter(p => p.life > 0);
+    if (Math.random() < 0.25) race.particles.push(HD.confetti(player.x + (Math.random() - 0.5) * 700, player.y - 320));
+    const tx = player.x, ty = player.y;
+    race.cam.x += (tx - race.cam.x) * Math.min(1, dt * 2.2);
+    race.cam.y += (ty - race.cam.y) * Math.min(1, dt * 2.2);
     return;
   }
   race.time += dt;
   race.bannerT = Math.max(0, race.bannerT - dt);
+  if (HD.audio && HD.audio.ctx) HD.audio.engine(Math.min(1, Math.abs(race.karts[0].speed) / 600), race.karts[0].boost > 0);
 
   const player = race.karts[0];
   const wasLap = player.lap;
   HD.stepKart(player, playerInput(), dt, race);
   if (player.lap > wasLap) {
-    race.banner = player.lap === race.laps ? 'FINAL LAP!' : 'LAP ' + player.lap + ' / ' + race.laps;
-    race.bannerT = 1.6;
+    race.lastLap = race.time - race.lapStart; race.lapStart = race.time;
+    if (!race.bestLap || race.lastLap < race.bestLap) race.bestLap = race.lastLap;
+    race.banner = (player.lap === race.laps ? 'FINAL LAP!  ' : 'LAP ' + player.lap + ' / ' + race.laps + '  ')
+      + 'last ' + HD.fmtTime(race.lastLap);
+    race.bannerT = 1.9;
   }
+  // wrong-way detection: heading against the centreline tangent at speed
+  const tang = HD.CENTRE[player.idx];
+  race.wrongWay = player.speed > 90 &&
+    (Math.cos(player.angle) * tang.tx + Math.sin(player.angle) * tang.ty) < -0.45;
   for (const k of race.karts) {
     if (k.isPlayer) continue;
     const input = HD.aiInput(k, race, dt);
@@ -77,16 +97,25 @@ function step(dt) {
       a.x -= ux * push; a.y -= uy * push; b.x += ux * push; b.y += uy * push;
       const slower = Math.abs(a.speed) < Math.abs(b.speed) ? a : b;
       slower.speed *= 0.94;
+      if (a.isPlayer || b.isPlayer) race.shake = Math.min(9, race.shake + 4);
     }
   }
   HD.stepItems(race, dt);
   sortStandings();
 
-  for (const p of race.particles) { p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt; }
+  for (const p of race.particles) {
+    p.life -= dt; p.x += p.vx * dt; p.y += p.vy * dt;
+    if (p.confetti) { p.vy += 420 * dt; p.vx *= (1 - 1.6 * dt); }
+    if (p.smoke) p.r += 26 * dt;
+  }
+  for (const sk of race.skids) sk.life -= dt;
+  race.skids = race.skids.filter(sk => sk.life > 0);
+  race.shake = Math.max(0, race.shake - dt * 26);
   race.particles = race.particles.filter(p => p.life > 0);
 
   if (player.finished && race.state === 'racing') {
     race.state = 'finished'; HD.audio.finish();
+    for (let i = 0; i < 130; i++) race.particles.push(HD.confetti(player.x, player.y - 30));
   }
   // camera follows the player with lookahead
   const look = 90;
@@ -97,15 +126,28 @@ function step(dt) {
 
 function draw() {
   const player = race.karts[0];
-  const zoom = 0.98;
+  // camera pulls back a touch at boost speed so the road ahead opens up
+  const zoom = 1.02 - Math.min(0.13, Math.abs(player.speed) / 5200) - (player.boost > 0 ? 0.035 : 0);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = '#14607e'; ctx.fillRect(0, 0, W, H);
-  ctx.translate(W / 2, H / 2); ctx.scale(zoom, zoom); ctx.translate(-race.cam.x, -race.cam.y);
-  HD.drawWorld(ctx, race.cam, { w: W / zoom, h: H / zoom });
+  ctx.translate(W / 2, H / 2); ctx.scale(zoom, zoom);
+  ctx.translate(-race.cam.x + (Math.random() - 0.5) * race.shake,
+                -race.cam.y + (Math.random() - 0.5) * race.shake);
+  HD.drawWorld(ctx, race.cam, { w: W / zoom, h: H / zoom }, race.time);
+  // fading tyre marks left by drifting karts
+  for (const sk of race.skids) {
+    ctx.save(); ctx.translate(sk.x, sk.y); ctx.rotate(sk.a);
+    ctx.globalAlpha = Math.min(0.55, sk.life / 5 * 0.55);
+    ctx.fillStyle = '#14181f'; ctx.fillRect(-15, -19, 30, 9); ctx.fillRect(-15, 10, 30, 9);
+    ctx.restore();
+  }
+  ctx.globalAlpha = 1;
   HD.drawItems(ctx, race, race.time);
   for (const p of race.particles) {
-    ctx.globalAlpha = Math.max(0, p.life / p.max);
-    ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.fill();
+    ctx.globalAlpha = Math.max(0, p.life / p.max) * (p.smoke ? 0.55 : 1);
+    ctx.fillStyle = p.color;
+    if (p.confetti) { ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.life * 7); ctx.fillRect(-6, -3, 12, 6); ctx.restore(); }
+    else { ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.fill(); }
   }
   ctx.globalAlpha = 1;
   // draw rivals first so the player kart sits on top in a pack
@@ -113,16 +155,54 @@ function draw() {
   HD.drawKart(ctx, player, race.time);
 
   ctx.setTransform(1, 0, 0, 1, 0, 0);
+  // sunset vignette: warm darkened edges focus the eye on the action
+  for (let i = 0; i < 5; i++) {
+    ctx.fillStyle = 'rgba(24,16,38,' + (0.055 - i * 0.01) + ')';
+    const m = i * 26;
+    ctx.fillRect(0, 0, W, 90 - m); ctx.fillRect(0, H - 90 + m, W, 90 - m);
+    ctx.fillRect(0, 0, 90 - m, H); ctx.fillRect(W - 90 + m, 0, 90 - m, H);
+  }
+  // speed lines streaking past in a boost
+  if (player.boost > 0 && race.state === 'racing') {
+    ctx.strokeStyle = 'rgba(255,255,255,0.4)'; ctx.lineWidth = 3;
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2 + Math.sin(race.time * 3 + i) * 0.2;
+      const r0 = 330 + ((race.time * 900 + i * 137) % 260);
+      ctx.beginPath();
+      ctx.moveTo(W / 2 + Math.cos(a) * r0, H / 2 + Math.sin(a) * r0 * 0.62);
+      ctx.lineTo(W / 2 + Math.cos(a) * (r0 + 74), H / 2 + Math.sin(a) * (r0 + 74) * 0.62);
+      ctx.stroke();
+    }
+  }
   HD.drawHUD(ctx, race, W, H);
+  if (race.wrongWay && race.state === 'racing') {
+    ctx.textAlign = 'center'; ctx.font = 'bold 44px Arial';
+    ctx.fillStyle = 'rgba(120,10,10,0.82)'; ctx.fillRect(W / 2 - 220, 108, 440, 64);
+    ctx.fillStyle = '#ffffff'; ctx.fillText('⚠ WRONG WAY!', W / 2, 153);
+  }
+  if (race.bestLap && race.state === 'racing') {
+    ctx.textAlign = 'left'; ctx.font = 'bold 18px Arial'; ctx.fillStyle = 'rgba(10,24,38,0.75)';
+    ctx.fillRect(18, 166, 218, 30);
+    ctx.fillStyle = '#f7d154'; ctx.fillText('BEST LAP  ' + HD.fmtTime(race.bestLap), 30, 188);
+  }
 
   if (race.state === 'countdown') {
     const c = Math.ceil(race.countT);
     ctx.textAlign = 'center';
     ctx.fillStyle = 'rgba(10,22,34,0.55)'; ctx.fillRect(0, H / 2 - 150, W, 240);
+    ctx.fillStyle = 'rgba(10,22,34,0.55)'; ctx.fillRect(W / 2 - 190, H / 2 - 238, 380, 84);
     ctx.fillStyle = '#ffffff'; ctx.font = 'bold 40px Arial';
     ctx.fillText('HARBOR DRIFT — 8 KARTS · 3 LAPS', W / 2, H / 2 - 92);
     ctx.fillStyle = '#f7d154'; ctx.font = 'bold 130px Arial';
     ctx.fillText(c > 0 ? String(c) : 'GO!', W / 2, H / 2 + 55);
+    // start lights: reds fill, then green on GO
+    for (let i = 0; i < 3; i++) {
+      const lit = c <= 0 ? true : (3 - c) > i;
+      ctx.fillStyle = 'rgba(10,18,26,0.9)';
+      ctx.beginPath(); ctx.arc(W / 2 - 90 + i * 90, H / 2 - 196, 30, 0, 7); ctx.fill();
+      ctx.fillStyle = lit ? (c <= 0 ? '#3f9e6e' : '#d64541') : 'rgba(255,255,255,0.16)';
+      ctx.beginPath(); ctx.arc(W / 2 - 90 + i * 90, H / 2 - 196, 22, 0, 7); ctx.fill();
+    }
     ctx.fillStyle = 'rgba(10,22,34,0.72)'; ctx.fillRect(W / 2 - 470, H / 2 + 78, 940, 40);
     ctx.fillStyle = '#bfe6f2'; ctx.font = 'bold 22px Arial';
     ctx.fillText('Drift the hairpins, grab items, mind the oil — first across the line wins.', W / 2, H / 2 + 106);
@@ -170,10 +250,13 @@ function shotScene(n) {
     pose(P[4], 0.170, 12, 348); pose(P[5], 0.164, -44, 340);
     pose(P[6], 0.158, 44, 332); pose(P[7], 0.152, -10, 324);
     P.forEach(k => { k.lap = 2; k.progress += HD.TRACK_LENGTH; });
-    race.banner = 'LAP 2 / 3'; race.bannerT = 2;
+    race.banner = 'LAP 2 / 3  last 0:42.7'; race.bannerT = 2; race.bestLap = 42.7;
     for (let s = 0; s < 26; s++) { race.particles.push(HD.spark(P[0])); race.particles.push(HD.spark(P[1])); }
+    for (let s = 0; s < 16; s++) { race.particles.push(HD.smoke(P[0])); race.particles.push(HD.smoke(P[1])); }
+    for (const k of [P[0], P[1]]) for (let s = 1; s < 14; s++)
+      race.skids.push({ x: k.x - Math.cos(k.angle) * s * 26, y: k.y - Math.sin(k.angle) * s * 26 + s * 4, a: k.angle, life: 5 - s * 0.2 });
   } else if (n === 2) {     // starting grid under the countdown
-    race.state = 'countdown'; race.countT = 2.4; race.time = 0;
+    race.state = 'countdown'; race.countT = 1.4; race.time = 0;
   } else if (n === 3) {     // turbo boost past an oil spin on the north section
     pose(P[0], 0.435, -18, 470); P[0].boost = 1.2; P[0].shield = 4; P[0].lap = 3;
     pose(P[1], 0.452, 30, 150); P[1].spin = 0.9; P[1].lap = 3;
@@ -194,6 +277,8 @@ function shotScene(n) {
     P[0].progress = HD.TRACK_LENGTH * 3 + 40; P[0].finished = true; P[0].finishTime = 128.4;
     race.time = 128.4; race.state = 'finished';
     for (let s = 0; s < 18; s++) race.particles.push(HD.flame(P[0]));
+    for (let s = 0; s < 90; s++) race.particles.push(HD.confetti(P[0].x + (Math.random() - 0.5) * 900, P[0].y - 260 + Math.random() * 200));
+    race.bestLap = 41.2; race.lastLap = 42.8;
   }
   sortStandings();
   race.cam.x = P[0].x + Math.cos(P[0].angle) * 90 + (n === 4 ? 430 : 0);

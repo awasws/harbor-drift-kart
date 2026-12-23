@@ -22,5 +22,19 @@ HD.audio = {
   shield() { this.tone(520, 0.3, 'sine', 0.08, 780); },
   drop() { this.tone(300, 0.2, 'sine', 0.06, 140); },
   spin() { this.tone(700, 0.5, 'square', 0.06, 160); },
-  finish() { [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => this.tone(f, 0.35, 'triangle', 0.09), i * 140)); }
+  finish() { [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => this.tone(f, 0.35, 'triangle', 0.09), i * 140)); },
+  // little two-stroke engine hum whose pitch follows the player's speed
+  engine(speedFrac, boosting) {
+    if (!this.ctx) return;
+    if (!this.eng) {
+      this.eng = this.ctx.createOscillator(); this.engGain = this.ctx.createGain();
+      this.eng.type = 'sawtooth'; this.engGain.gain.value = 0.0;
+      const filt = this.ctx.createBiquadFilter(); filt.type = 'lowpass'; filt.frequency.value = 900;
+      this.eng.connect(filt).connect(this.engGain).connect(this.ctx.destination);
+      this.eng.start();
+    }
+    const t = this.ctx.currentTime;
+    this.eng.frequency.setTargetAtTime(55 + speedFrac * 165 + (boosting ? 40 : 0), t, 0.06);
+    this.engGain.gain.setTargetAtTime(0.018 + speedFrac * 0.02, t, 0.1);
+  }
 };
