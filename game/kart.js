@@ -24,7 +24,7 @@ HD.makeKart = function (i, gridIdx) {
     x: c.x - c.tx * back + c.nx * side, y: c.y - c.ty * back + c.ny * side,
     angle: c.angle, vx: 0, vy: 0, speed: 0,
     steer: 0, drifting: false, driftCharge: 0, driftDir: 0,
-    boost: 0, spin: 0, shield: 0, item: null, itemAge: 0,
+    boost: 0, spin: 0, shield: 0, star: 0, coins: 0, item: null, itemAge: 0,
     idx: HD.START_IDX, progress: -back, lastS: c.s, lap: 1, finished: false, finishTime: 0,
     skill: i === 0 ? 1 : 0.935 + ((i * 37) % 10) * 0.0075,   // deterministic AI pace spread
     lane: (i % 3 - 1) * 38, wobble: i * 1.7
@@ -41,6 +41,7 @@ HD.stepKart = function (k, input, dt, race) {
   if (k.spin > 0) { k.spin -= dt; k.angle += dt * 11; input = { throttle: 0, steer: 0, drift: false }; }
   k.boost = Math.max(0, k.boost - dt);
   k.shield = Math.max(0, k.shield - dt);
+  k.star = Math.max(0, (k.star || 0) - dt);
 
   // drift: hold drift while steering at speed to charge, release for a boost
   const wantDrift = input.drift && Math.abs(input.steer) > 0.25 && k.speed > 190;
@@ -59,7 +60,8 @@ HD.stepKart = function (k, input, dt, race) {
   k.angle += input.steer * turnRate * dt * (k.speed < 0 ? -1 : 1);
   k.steer += ((input.steer || 0) - k.steer) * Math.min(1, dt * 10);
 
-  let top = MAX * (offRoad ? 0.42 : 1) * (k.boost > 0 ? 1.38 : 1);
+  let top = MAX * (offRoad ? 0.42 : 1) * (k.boost > 0 ? 1.38 : 1)
+    * (1 + Math.min(10, k.coins || 0) * 0.008) * (k.star > 0 ? 1.22 : 1);
   if (input.throttle > 0) k.speed += (k.boost > 0 ? 520 : 300) * dt;
   else if (input.throttle < 0) k.speed -= (k.speed > 10 ? 520 : 170) * dt;
   k.speed -= k.speed * (offRoad ? 1.15 : 0.32) * dt;                 // drag
@@ -77,6 +79,7 @@ HD.stepKart = function (k, input, dt, race) {
   k.y = Math.max(30, Math.min(HD.WORLD.h - 30, k.y));
 
   if (k.boost > 0 && Math.random() < 0.9) race.particles.push(HD.flame(k));
+  if (k.star > 0 && Math.random() < 0.9) race.particles.push(HD.starTrail(k));
   // boost pads fire a short surge (with a per-kart re-arm delay)
   k.padCd = Math.max(0, (k.padCd || 0) - dt);
   if (k.padCd === 0 && Math.abs(k.speed) > 60 && HD.onBoostPad(k.x, k.y)) {
@@ -121,6 +124,11 @@ HD.smoke = k => ({ x: k.x - Math.cos(k.angle) * 24 + (Math.random() - 0.5) * 18,
 HD.confetti = (x, y) => ({ x, y, vx: (Math.random() - 0.5) * 330, vy: -160 - Math.random() * 260,
   life: 1.9, max: 1.9, r: 5, confetti: true,
   color: ['#d64541', '#f7d154', '#2e7fb8', '#3f9e6e', '#e07b39'][Math.floor(Math.random() * 5)] });
+HD.starTrail = k => ({ x: k.x - Math.cos(k.angle) * 24, y: k.y - Math.sin(k.angle) * 24,
+  vx: -k.vx * 0.2, vy: -k.vy * 0.2, life: 0.45, max: 0.45, r: 7,
+  color: ['#ff4fd8', '#f7d154', '#57c7ff', '#3f9e6e'][Math.floor(Math.random() * 4)] });
+HD.coinSpark = (x, y) => ({ x, y, vx: (Math.random() - 0.5) * 130, vy: -70 - Math.random() * 90,
+  life: 0.5, max: 0.5, r: 4, color: '#ffd94d' });
 HD.spray = k => ({ x: k.x, y: k.y, vx: -k.vx * 0.3, vy: -k.vy * 0.3,
   life: 0.4, max: 0.4, r: 5, color: '#bfe6f2' });
 
@@ -181,6 +189,13 @@ HD.drawKart = function (ctx, k, time) {
   if (k.isPlayer) {
     const bob = Math.sin(time * 5) * 3;
     HD.poly(ctx, [[k.x - 9, k.y - 66 + bob], [k.x + 9, k.y - 66 + bob], [k.x, k.y - 54 + bob]], '#f7d154');
+  }
+  if (k.star > 0) {
+    const cols = ['#ff4fd8', '#f7d154', '#57c7ff'];
+    ctx.strokeStyle = cols[Math.floor(time * 9 + k.id) % 3]; ctx.lineWidth = 6;
+    ctx.globalAlpha = 0.85;
+    ctx.beginPath(); ctx.arc(k.x, k.y, 50 + Math.sin(time * 10) * 4, 0, 7); ctx.stroke();
+    ctx.globalAlpha = 1;
   }
   if (k.shield > 0) {
     ctx.strokeStyle = 'rgba(87,199,255,0.9)'; ctx.lineWidth = 4;

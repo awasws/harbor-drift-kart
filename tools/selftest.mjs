@@ -12,12 +12,15 @@ for (const f of ['track.js', 'kart.js', 'ai.js', 'items.js', 'audio.js', 'hud.js
 const HD = globalThis.HD;
 HD.audio = null; // silent in test
 
+function runTrack(trackIdx) {
+HD.setTrack(trackIdx);
 const karts = Array.from({ length: 8 }, (_, i) => HD.makeKart(i, i));
 const race = {
   karts, standings: karts.slice(), laps: 3, time: 0, state: 'racing',
-  itemRows: HD.itemRows(), oils: [], particles: [], banner: '', bannerT: 0
+  itemRows: HD.itemRows(), coins: HD.coinRows(), oils: [], rockets: [],
+  particles: [], skids: [], banner: '', bannerT: 0
 };
-let itemsGranted = 0, oilsDropped = 0, spins = 0, boosts = 0;
+let itemsGranted = 0, oilsDropped = 0, spins = 0, boosts = 0, rocketsFired = 0, starsUsed = 0;
 const origGrant = HD.grantItem;
 HD.grantItem = (k, r) => { itemsGranted++; origGrant(k, r); };
 
@@ -33,9 +36,11 @@ while (race.time < 300 && !karts.every(k => k.finished)) {
     k.skill = base;
     if (k.boost > wasBoost) boosts++;
     if (k.spin > wasSpin) spins++;
-    const before = race.oils.length;
+    const before = race.oils.length, beforeR = race.rockets.length, wasStar = k.star;
     HD.aiUseItem(k, race);
     if (race.oils.length > before) oilsDropped++;
+    if (race.rockets.length > beforeR) rocketsFired++;
+    if (k.star > wasStar) starsUsed++;
     if (!Number.isFinite(k.x + k.y + k.speed + k.progress)) throw new Error('NaN kart ' + k.id);
   }
   // bumps
@@ -48,13 +53,17 @@ while (race.time < 300 && !karts.every(k => k.finished)) {
   race.particles = race.particles.filter(p => (p.life -= dt) > 0);
 }
 const order = karts.slice().sort((a, b) => (a.finishTime || 1e9) - (b.finishTime || 1e9));
+const coinsBanked = karts.reduce((sum, k) => sum + (k.coins || 0), 0);
 console.log(JSON.stringify({
-  trackLength: Math.round(HD.TRACK_LENGTH),
+  track: HD.TRACKS[trackIdx].name, trackLength: Math.round(HD.TRACK_LENGTH),
   simSeconds: +race.time.toFixed(1), steps,
   finished: karts.filter(k => k.finished).length,
   finishOrder: order.map(k => `${k.name} lap${k.lap} ${k.finished ? k.finishTime.toFixed(1) + 's' : 'DNF prog ' + Math.round(k.progress)}`),
-  itemsGranted, oilsDropped, spins, boosts
+  itemsGranted, oilsDropped, spins, boosts, rocketsFired, starsUsed, coinsBanked
 }, null, 2));
-if (!karts.every(k => k.finished)) { console.error('FAIL: not all karts finished'); process.exit(1); }
+if (!karts.every(k => k.finished)) { console.error('FAIL: not all karts finished on ' + HD.TRACKS[trackIdx].name); process.exit(1); }
 if (itemsGranted === 0) { console.error('FAIL: no items granted'); process.exit(1); }
+if (coinsBanked === 0) { console.error('FAIL: no coins banked'); process.exit(1); }
+}
+for (let t = 0; t < 3; t++) runTrack(t);
 console.log('SELFTEST PASS');

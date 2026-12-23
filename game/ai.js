@@ -9,7 +9,17 @@ HD.aiInput = function (k, race, dt) {
   // lane slowly weaves so rivals do not run in single file
   const look = Math.floor(26 + Math.abs(k.speed) * 0.055);
   const target = c[(k.idx + look) % n];
-  const lane = k.lane + Math.sin(race.time * 0.35 + k.wobble) * 26;
+  let lane = k.lane + Math.sin(race.time * 0.35 + k.wobble) * 26;
+  if (race.coins && (k.id % 2 === 0)) {
+    let bestCoin = null, bestD = 420;
+    for (const coin of race.coins) {
+      if (coin.taken > 0) continue;
+      const d = Math.hypot(coin.x - k.x, coin.y - k.y);
+      if (d < bestD) { bestD = d; bestCoin = coin; }
+    }
+    if (bestCoin) lane += Math.max(-70, Math.min(70,
+      (bestCoin.x - target.x) * target.nx + (bestCoin.y - target.y) * target.ny - lane));
+  }
   const tx = target.x + target.nx * lane, ty = target.y + target.ny * lane;
   let diff = Math.atan2(ty - k.y, tx - k.x) - k.angle;
   while (diff > Math.PI) diff -= Math.PI * 2;
@@ -42,8 +52,12 @@ HD.aiUseItem = function (k, race) {
   if (!k.item || k.finished) return;
   k.itemAge += 1 / 60;
   const behind = race.karts.some(o => o !== k && k.progress - o.progress > 0 && k.progress - o.progress < 240);
+  const ahead = race.karts.some(o => o !== k && o.progress - k.progress > 0 && o.progress - k.progress < 900);
   if (k.item === 'shield' && k.itemAge > 0.4) HD.useItem(k, race);
-  else if (k.item === 'turbo' && k.itemAge > 1.1 && !k.drifting) HD.useItem(k, race);
+  else if (k.item === 'star' && k.itemAge > 0.5) HD.useItem(k, race);
+  else if (k.item === 'magnet' && k.itemAge > 0.5) HD.useItem(k, race);
+  else if (k.item === 'rocket' && ahead && k.itemAge > 0.8) HD.useItem(k, race);
+  else if ((k.item === 'turbo' || k.item === 'triple') && k.itemAge > 1.1 && !k.drifting) HD.useItem(k, race);
   else if (k.item === 'oil' && behind && k.itemAge > 0.6) HD.useItem(k, race);
   else if (k.itemAge > 7) HD.useItem(k, race);
 };
