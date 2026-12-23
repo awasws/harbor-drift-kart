@@ -3,6 +3,7 @@
 const HD = window.HD;
 
 HD.fmtTime = function (t) {
+  t = Math.max(0, t || 0);
   const m = Math.floor(t / 60), s = t - m * 60;
   return m + ':' + (s < 10 ? '0' : '') + s.toFixed(1);
 };
@@ -57,13 +58,16 @@ HD.drawHUD = function (ctx, race, W, H) {
   ctx.beginPath(); ctx.arc(44, 190, 13, 0, 7); ctx.fill();
   ctx.strokeStyle = '#b8860b'; ctx.lineWidth = 3; ctx.stroke();
   ctx.fillStyle = '#ffffff';
-  ctx.fillText('× ' + (player.coins || 0) + ' / 10', 66, 199);
+  ctx.fillText('×' + (player.coins || 0), 66, 199);
   ctx.font = 'bold 19px Arial'; ctx.fillStyle = '#bfe6f2';
   const timers = [];
-  if (player.star > 0) timers.push('★ ' + player.star.toFixed(0) + 's');
-  if (player.magnet > 0) timers.push('MAGNET ' + player.magnet.toFixed(0) + 's');
-  if (player.shield > 0) timers.push('SHIELD ' + player.shield.toFixed(0) + 's');
-  ctx.fillText(timers.join('   '), 176, 198);
+  if (player.star > 0) timers.push('★' + player.star.toFixed(0) + 's');
+  if (player.magnet > 0) timers.push('MAG ' + player.magnet.toFixed(0) + 's');
+  if (player.shield > 0) timers.push('SHLD ' + player.shield.toFixed(0) + 's');
+  if (player.giant > 0) timers.push('GIANT ' + player.giant.toFixed(0) + 's');
+  if (player.golden > 0) timers.push('♛' + player.golden.toFixed(0) + 's');
+  if (player.shrink > 0) timers.push('SHRUNK ' + player.shrink.toFixed(0) + 's');
+  ctx.font = 'bold ' + (timers.length > 3 ? 13 : 16) + 'px Arial'; ctx.fillText(timers.join(' '), 128, 198);
 
   // item slot, top-right
   panel(ctx, W - 178, 16, 160, 108);
@@ -75,23 +79,24 @@ HD.drawHUD = function (ctx, race, W, H) {
     ctx.strokeStyle = 'rgba(247,209,84,' + (0.6 + Math.sin(race.time * 6) * 0.4) + ')';
     ctx.lineWidth = 3; ctx.strokeRect(W - 128, 54, 60, 52);
     ctx.fillStyle = '#ffffff'; ctx.font = 'bold 36px Arial'; ctx.fillText(it.icon, W - 98, 94);
-    ctx.font = 'bold 16px Arial'; ctx.fillStyle = '#f7d154';
-    ctx.fillText(it.label + ((player.itemCount || 1) > 1 ? ' ×' + player.itemCount : ''), W - 98, 120);
+    const label = it.label + ((player.itemCount || 1) > 1 ? ' ×' + player.itemCount : '');
+    ctx.font = 'bold ' + (label.length > 13 ? 12 : 15) + 'px Arial'; ctx.fillStyle = '#f7d154';
+    ctx.fillText(label, W - 98, 120);
   } else {
     ctx.strokeStyle = 'rgba(255,255,255,0.4)'; ctx.lineWidth = 2; ctx.strokeRect(W - 128, 54, 60, 52);
     ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.font = 'bold 30px Arial'; ctx.fillText('?', W - 98, 92);
   }
 
   // live standings, right side
-  panel(ctx, W - 208, 138, 190, 8 * 27 + 34);
+  panel(ctx, W - 228, 138, 210, 8 * 27 + 34);
   ctx.textAlign = 'left'; ctx.fillStyle = '#f7d154'; ctx.font = 'bold 18px Arial';
-  ctx.fillText('STANDINGS', W - 192, 164);
+  ctx.fillText('STANDINGS', W - 212, 164);
   race.standings.forEach((k, i) => {
     const y = 192 + i * 27;
-    ctx.fillStyle = k.color; ctx.fillRect(W - 192, y - 15, 16, 16);
+    ctx.fillStyle = k.color; ctx.fillRect(W - 212, y - 15, 16, 16);
     ctx.fillStyle = k.isPlayer ? '#f7d154' : '#ffffff';
     ctx.font = 'bold 19px Arial';
-    ctx.fillText((i + 1) + '  ' + k.name + (race.points ? '  ' + (race.points[k.id] || 0) + 'pt' : '') + (k.finished ? '  ✓' : ''), W - 168, y);
+    ctx.fillText((i + 1) + '  ' + k.name + (race.points ? '  ' + (race.points[k.id] || 0) + 'pt' : '') + (k.eliminated ? '  ☠' : k.finished ? '  ✓' : ''), W - 188, y);
   });
 
   // minimap, bottom-left: whole circuit with every kart as a dot
@@ -117,7 +122,7 @@ HD.drawHUD = function (ctx, race, W, H) {
   ctx.fillText('DRIFT CHARGE', W - 234, H - 96);
   ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.fillRect(W - 234, H - 88, 200, 13);
   const charge = Math.min(1, player.driftCharge / 1.1);
-  ctx.fillStyle = charge > 0.8 ? '#ff9f2e' : '#57c7ff';
+  ctx.fillStyle = player.driftCharge > 1.55 ? '#c77dff' : charge > 0.8 ? '#ff9f2e' : '#57c7ff';
   ctx.fillRect(W - 234, H - 88, 200 * charge, 13);
   ctx.textAlign = 'right'; ctx.fillStyle = '#ffffff'; ctx.font = 'bold 46px Arial';
   ctx.fillText(String(Math.round(Math.abs(player.speed) * 0.36)), W - 92, H - 30);
@@ -129,15 +134,71 @@ HD.drawHUD = function (ctx, race, W, H) {
 
   // centre banner (item pickup, oil hit, final lap...)
   if (race.bannerT > 0) {
-    ctx.textAlign = 'center'; ctx.font = 'bold 34px Arial';
+    ctx.textAlign = 'center';
+    ctx.font = 'bold ' + (race.banner.length > 28 ? 27 : 34) + 'px Arial';
     ctx.fillStyle = 'rgba(10,22,34,0.75)';
-    const w = ctx.measureText(race.banner).width + 48;
-    ctx.fillRect(W / 2 - w / 2, 84, w, 56);
+    const w = Math.min(W - 60, ctx.measureText(race.banner).width + 48);
+    ctx.beginPath(); ctx.roundRect(W / 2 - w / 2, 84, w, 56, 16); ctx.fill(); ctx.strokeStyle='#f7d154'; ctx.lineWidth=3; ctx.stroke();
     ctx.fillStyle = '#f7d154'; ctx.fillText(race.banner, W / 2, 123);
+  }
+  // slipstream meter under the drift charge
+  if ((player.draft || 0) > 0.03) {
+    ctx.textAlign = 'right'; ctx.fillStyle = '#57c7ff'; ctx.font = 'bold 18px Arial';
+    ctx.fillText('SLIPSTREAM', W - 36, H - 158);
+    ctx.fillStyle = 'rgba(10,22,34,0.8)'; ctx.fillRect(W - 246, H - 148, 210, 12);
+    ctx.fillStyle = '#57c7ff'; ctx.fillRect(W - 246, H - 148, 210 * Math.min(1, player.draft), 12);
+  }
+  // v7 sector split + engineer radio, top centre under banner
+  if (race.lastSector) {
+    const ls = race.lastSector;
+    ctx.textAlign='center'; ctx.font='bold 21px Arial';
+    ctx.fillStyle='rgba(10,22,34,0.82)'; ctx.beginPath(); ctx.roundRect(W/2-190,148,380,38,12); ctx.fill();
+    ctx.fillStyle = ls.purple ? '#c77dff' : '#ffffff';
+    ctx.fillText('SECTOR '+ls.n+'  '+ls.t.toFixed(1)+'s'+(ls.purple?'  ★ BEST':'  +'+ls.delta.toFixed(1)), W/2, 174);
+  }
+  if ((race.radioT||0) > 0 && race.radio) {
+    ctx.textAlign='center'; ctx.font='bold 19px Arial'; ctx.fillStyle='rgba(10,22,34,0.82)'; ctx.beginPath(); ctx.roundRect(W/2-260,190,520,32,10); ctx.fill(); ctx.fillStyle='#8be9c9';
+    ctx.fillText(race.radio, W/2, 212);
+  }
+  // v7 rival arrow: point to nearest rival when off-centre
+  if (race.nearestRival && race.nearestDist > 220 && race.nearestDist < 900) {
+    const k = race.nearestRival, a = Math.atan2(k.y-player.y, k.x-player.x);
+    const ax = W/2 + Math.cos(a)*330, ay = H/2 + Math.sin(a)*240;
+    ctx.save(); ctx.translate(ax,ay); ctx.rotate(a);
+    ctx.fillStyle=k.color; ctx.beginPath(); ctx.moveTo(22,0); ctx.lineTo(-14,-13); ctx.lineTo(-14,13); ctx.closePath(); ctx.fill();
+    ctx.restore(); ctx.textAlign='center'; ctx.font='bold 16px Arial'; ctx.fillStyle='#ffffff';
+    ctx.fillText(k.name+' '+Math.round(race.nearestDist/9)+'m', ax, ay-22);
+  }
+  if ((race.combo||0) >= 2) {
+    ctx.textAlign='center'; ctx.font='bold 34px Arial';
+    ctx.fillStyle='rgba(10,22,34,0.82)'; ctx.beginPath(); ctx.roundRect(W/2-150,232,300,50,14); ctx.fill();
+    ctx.strokeStyle='#ff4fd8'; ctx.lineWidth=3; ctx.stroke();
+    ctx.fillStyle='#ff9ff3'; ctx.fillText('COMBO ×'+race.combo, W/2, 267);
+  }
+  if (race.mode === 'elim') {
+    ctx.textAlign='center'; ctx.font='bold 24px Arial';
+    ctx.fillStyle='rgba(90,8,20,0.88)'; ctx.beginPath(); ctx.roundRect(W/2-230,H-96,460,42,12); ctx.fill();
+    ctx.fillStyle='#ffffff';
+    ctx.fillText('ELIMINATION IN '+Math.max(0,Math.ceil(race.elimT||0))+'s · LAST PLACE OUT', W/2, H-68);
+  }
+  if (race.cc && race.cc > 1.05) {
+    ctx.fillStyle = 'rgba(10,22,34,0.82)'; ctx.fillRect(18, H - 204, 176, 26);
+    ctx.textAlign='left'; ctx.font='bold 19px Arial'; ctx.fillStyle='#ff4fd8';
+    ctx.fillText((race.cc>1.3?'200cc MAXIMUM':'150cc'), 28, H-185);
+  }
+  if (race.eventName && (race.eventActiveT||0) > 0) {
+    ctx.textAlign='center'; ctx.font='bold 20px Arial';
+    ctx.fillStyle='rgba(90,40,8,0.9)'; ctx.beginPath(); ctx.roundRect(W/2-210,282,420,36,12); ctx.fill();
+    ctx.strokeStyle='#ff7a2e'; ctx.lineWidth=2.5; ctx.stroke();
+    ctx.fillStyle='#ffd94d'; ctx.fillText('⚓ HARBOUR EVENT: '+race.eventName, W/2, 307);
+  } else if (race.eventT !== undefined && race.state === 'racing') {
+    ctx.textAlign='center'; ctx.font='bold 15px Arial'; ctx.fillStyle='rgba(10,22,34,0.75)';
+    ctx.fillRect(W/2-130,286,260,24); ctx.fillStyle='#8fb8c9';
+    ctx.fillText('⚓ next harbour event '+Math.ceil(race.eventT)+'s', W/2, 303);
   }
   // controls reminder, bottom centre
   ctx.fillStyle = 'rgba(10,22,34,0.78)'; ctx.fillRect(W / 2 - 400, H - 40, 800, 30);
   ctx.textAlign = 'center'; ctx.font = 'bold 16px Arial';
   ctx.fillStyle = 'rgba(255,255,255,0.92)';
-  ctx.fillText('WASD drive · SPACE drift = boost · SHIFT item · coins = speed · P pause · M mute · R restart', W / 2, H - 19);
+  ctx.fillText('WASD drive · SPACE drift/trick · SHIFT item · ramps = air · P pause · M mute · R restart', W / 2, H - 19);
 };
