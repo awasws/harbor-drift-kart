@@ -1,5 +1,6 @@
-// Harbor Drift — original top-down harbor kart racer (8 karts, 3 laps,
-// drift boosts, turbo/oil/shield pickups, plank-bridge shortcut).
+// Harbor Drift — original top-down harbor kart racer: 3 circuits, Grand
+// Prix / Championship / Time-Trial ghost modes, 8 karts, drift boosts,
+// rockets, stars, coin magnets and plank-bridge shortcuts.
 // Entrypoint (Node 22, standard library only): copies game/ and
 // screenshots/ beside this file to /output (MAKEFUN_OUTPUT_DIR locally) and
 // writes dossier.json with the vendored make.fun library (vendor/makefun-game.ts,
